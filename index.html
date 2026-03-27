@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SORIBADA 2026</title>
+<script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+.outset-border {
+    border-top: 2px solid white;
+    border-left: 2px solid white;
+    border-right: 2px solid #4a4a4a;
+    border-bottom: 2px solid #4a4a4a;
+}
+.inset-border {
+    border-top: 2px solid #4a4a4a;
+    border-left: 2px solid #4a4a4a;
+    border-right: 2px solid white;
+    border-bottom: 2px solid white;
+}
+body { background-color: #008080; }
+.active-btn:active { transform: translate(1px,1px); }
+</style>
+</head>
+
+<body class="p-6 text-xs">
+
+<div class="max-w-3xl mx-auto bg-[#C0C0C0] outset-border shadow-xl">
+
+<!-- 타이틀 -->
+<div class="bg-gradient-to-r from-[#000080] to-[#1084d0] text-white px-2 py-1 font-bold">
+🎵 SORIBADA 2026
+</div>
+
+<!-- 입력 -->
+<div class="p-3">
+<input id="urlInput" placeholder="유튜브 주소 붙여넣기"
+class="w-full p-1 border-2 border-gray-800 inset-border bg-white">
+
+<button id="addBtn" onclick="addVideo()"
+class="mt-2 px-3 py-1 outset-border bg-[#C0C0C0]">
+추가
+</button>
+
+<p id="error" class="text-red-600 hidden mt-1"></p>
+</div>
+
+<!-- 리스트 -->
+<div class="bg-white m-2 h-64 overflow-y-auto inset-border">
+<table class="w-full text-left">
+<thead class="bg-gray-300 text-[10px] sticky top-0">
+<tr>
+<th class="p-1">No</th>
+<th class="p-1">제목</th>
+<th class="p-1">채널</th>
+<th class="p-1">삭제</th>
+</tr>
+</thead>
+<tbody id="list"></tbody>
+</table>
+</div>
+
+<!-- 하단 -->
+<div class="p-2 flex justify-between text-[10px]">
+<span id="count"></span>
+<button onclick="exportTxt()" class="outset-border px-2">TXT 저장</button>
+</div>
+
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem('list')) || [];
+
+const listEl = document.getElementById('list');
+const input = document.getElementById('urlInput');
+const errorEl = document.getElementById('error');
+const btn = document.getElementById('addBtn');
+
+function showError(msg){
+    errorEl.innerText = msg;
+    errorEl.classList.remove('hidden');
+    setTimeout(()=>errorEl.classList.add('hidden'),2000);
+}
+
+function extractId(url){
+    const r = /(?:youtube\.com.*v=|youtu\.be\/)([^&\n?#]+)/;
+    const m = url.match(r);
+    return m ? m[1] : null;
+}
+
+async function fetchInfo(url){
+    try{
+        const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
+        return await res.json();
+    }catch{
+        return null;
+    }
+}
+
+function render(){
+    listEl.innerHTML = '';
+
+    data.forEach((item,i)=>{
+        const tr = document.createElement('tr');
+
+        const td1 = document.createElement('td');
+        td1.textContent = i+1;
+
+        const td2 = document.createElement('td');
+        const a = document.createElement('a');
+        a.href = `https://youtu.be/${item.id}`;
+        a.target = "_blank";
+        a.textContent = item.title;
+        a.className = "text-blue-700 underline";
+        td2.appendChild(a);
+
+        const td3 = document.createElement('td');
+        td3.textContent = item.author;
+
+        const td4 = document.createElement('td');
+        const del = document.createElement('button');
+        del.textContent = 'X';
+        del.onclick = ()=>remove(i);
+        td4.appendChild(del);
+
+        tr.append(td1,td2,td3,td4);
+        listEl.appendChild(tr);
+    });
+
+    document.getElementById('count').innerText = data.length + " FILES";
+    localStorage.setItem('list', JSON.stringify(data));
+}
+
+async function addVideo(){
+    const url = input.value.trim();
+    const id = extractId(url);
+
+    if(!id){
+        showError('유효한 유튜브 주소 아님');
+        return;
+    }
+
+    if(data.some(v=>v.id===id)){
+        showError('이미 추가된 영상');
+        return;
+    }
+
+    if(data.length >= 100){
+        showError('최대 100개까지 가능');
+        return;
+    }
+
+    btn.disabled = true;
+    btn.innerText = '추가중...';
+
+    const info = await fetchInfo(url);
+
+    const item = {
+        id,
+        title: info ? info.title : '제목 없음',
+        author: info ? info.author_name : 'Unknown'
+    };
+
+    data.push(item);
+    render();
+
+    btn.disabled = false;
+    btn.innerText = '추가';
+    input.value = '';
+    input.focus();
+}
+
+function remove(i){
+    if(confirm('삭제할까?')){
+        data.splice(i,1);
+        render();
+    }
+}
+
+function exportTxt(){
+    if(data.length===0){
+        alert('없음');
+        return;
+    }
+
+    const date = new Date().toISOString().split('T')[0];
+
+    let txt = "SORIBADA PLAYLIST\n\n";
+
+    data.forEach((v,i)=>{
+        txt += `${i+1}. ${v.title}\n`;
+        txt += `https://youtu.be/${v.id}\n\n`;
+    });
+
+    const blob = new Blob([txt]);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `playlist_${date}.txt`;
+    a.click();
+}
+
+input.addEventListener('keydown', e=>{
+    if(e.key==='Enter') addVideo();
+});
+
+render();
+</script>
+
+</body>
+</html>
